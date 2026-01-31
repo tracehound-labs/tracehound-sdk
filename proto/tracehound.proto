@@ -1,0 +1,207 @@
+// 🐕 Tracehound Protocol Buffer Definitions
+//
+// This file defines the gRPC service and message types for Tracehound.
+// These definitions are public and versioned as part of the API contract.
+//
+// Schema Versioning:
+// - v1: Initial release
+// - Changes will be documented in CHANGELOG.md
+
+syntax = "proto3";
+
+package tracehound.v1;
+
+option go_package = "github.com/tracehound-labs/tracehound-sdk/proto/v1";
+
+// =============================================================================
+// Data Service - Internal gRPC API
+// =============================================================================
+
+// DataService provides access to normalized whale position data.
+// This service is used internally by Tracehound infrastructure.
+service DataService {
+  // Stream normalized positions in real-time
+  // Positions are pushed as they update
+  rpc StreamPositions(PositionRequest) returns (stream NormalizedPosition);
+
+  // Get current account state (aggregate)
+  rpc GetAccountState(AccountRequest) returns (AccountState);
+
+  // Get position history for analysis
+  rpc GetPositionHistory(HistoryRequest) returns (PositionHistory);
+
+  // Health check endpoint
+  rpc HealthCheck(HealthCheckRequest) returns (HealthCheckResponse);
+}
+
+// =============================================================================
+// Request Messages
+// =============================================================================
+
+// Request for streaming positions
+message PositionRequest {
+  // Filter by whale account address (optional)
+  optional string account = 1;
+
+  // Filter by trading symbol, e.g., "ETH" (optional)
+  optional string symbol = 2;
+
+  // Filter by position side: "LONG" or "SHORT" (optional)
+  optional string side = 3;
+
+  // Minimum position size filter (optional)
+  optional double min_size = 4;
+
+  // Maximum position size filter (optional)
+  optional double max_size = 5;
+}
+
+// Request for account state
+message AccountRequest {
+  // Whale account address (required)
+  string account = 1;
+}
+
+// Request for position history
+message HistoryRequest {
+  // Whale account address (required)
+  string account = 1;
+
+  // Trading symbol (required)
+  string symbol = 2;
+
+  // Start time as Unix timestamp in seconds
+  int64 start_time = 3;
+
+  // End time as Unix timestamp in seconds
+  int64 end_time = 4;
+
+  // Maximum number of records to return
+  int32 limit = 5;
+}
+
+// Health check request
+message HealthCheckRequest {
+  // Optional service name to check
+  optional string service = 1;
+}
+
+// =============================================================================
+// Response Messages
+// =============================================================================
+
+// Normalized position data
+// This matches the Pydantic NormalizedPosition model
+message NormalizedPosition {
+  // Whale account address (lowercase hex)
+  string account = 1;
+
+  // Trading symbol (uppercase, e.g., "ETH")
+  string symbol = 2;
+
+  // Position side: "LONG" or "SHORT"
+  string side = 3;
+
+  // Average entry price as string to avoid precision loss
+  string entry_price = 4;
+
+  // Position size as string to avoid precision loss
+  string size = 5;
+
+  // Leverage multiplier (1.0 to 100.0)
+  double leverage = 6;
+
+  // Unrealized PnL in USD as string
+  string unrealized_pnl = 7;
+
+  // Last update timestamp as Unix timestamp in seconds
+  int64 timestamp = 8;
+
+  // Estimated liquidation price (optional)
+  optional string liquidation_price = 9;
+
+  // Position margin in USD (optional)
+  optional string margin = 10;
+
+  // Notional value in USD (optional)
+  optional string notional_value = 11;
+}
+
+// Account aggregate state
+// This matches the Pydantic AccountAggregate model
+message AccountState {
+  // Whale account address (lowercase hex)
+  string account = 1;
+
+  // Total position value in USD as string
+  string total_position_value = 2;
+
+  // Total unrealized PnL as string
+  string total_unrealized_pnl = 3;
+
+  // Number of open positions
+  int32 position_count = 4;
+
+  // List of symbols with open positions
+  repeated string active_symbols = 5;
+
+  // Average leverage across positions
+  double avg_leverage = 6;
+
+  // Last activity timestamp as Unix timestamp
+  int64 last_activity = 7;
+
+  // Total margin used (optional)
+  optional string total_margin_used = 8;
+
+  // Historical win rate percentage (optional)
+  optional double win_rate = 9;
+}
+
+// Position history response
+message PositionHistory {
+  // List of historical position snapshots
+  repeated NormalizedPosition positions = 1;
+
+  // Whether there are more records available
+  bool has_more = 2;
+
+  // Cursor for pagination
+  optional string next_cursor = 3;
+}
+
+// Health check response
+message HealthCheckResponse {
+  // Service health status
+  enum Status {
+    UNKNOWN = 0;
+    SERVING = 1;
+    NOT_SERVING = 2;
+  }
+
+  Status status = 1;
+
+  // Service version
+  string version = 2;
+
+  // Uptime in seconds
+  int64 uptime_seconds = 3;
+}
+
+// =============================================================================
+// Event Messages (for Kafka integration)
+// =============================================================================
+
+// Position update event (published to Kafka)
+message PositionUpdateEvent {
+  // Event metadata
+  string event_id = 1;
+  int64 event_time = 2;
+  string event_type = 3;  // "position.opened", "position.updated", "position.closed"
+
+  // Position data
+  NormalizedPosition position = 4;
+
+  // Previous position state (for updates/closes)
+  optional NormalizedPosition previous_position = 5;
+}
